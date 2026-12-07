@@ -68,7 +68,7 @@ jobs:
           persist-credentials: false
       - uses: azure/setup-helm@v5
         with:
-          version: v4.3.2
+          version: v4.3.3
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
