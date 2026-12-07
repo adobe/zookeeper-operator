@@ -270,7 +270,7 @@ jobs:
           persist-credentials: false
       - uses: azure/setup-helm@v5
         with:
-          version: v4.3.2
+          version: v4.3.3
       - uses: sigstore/cosign-installer@v4.1.3
       - name: Log into GitHub Container Registry ${{ env.GHCR_REGISTRY }}
         uses: docker/login-action@v4
