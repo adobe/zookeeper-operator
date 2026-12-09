@@ -29,7 +29,7 @@ val zookeeperVersion = "3.10.0"
 dependencies {
     implementation(kotlin("stdlib"))
     implementation("org.apache.zookeeper:zookeeper:$zookeeperVersion")
-    runtimeOnly("ch.qos.logback:logback-classic:1.6.7")
+    runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
 }
 
 tasks.withType<ShadowJar>() {
