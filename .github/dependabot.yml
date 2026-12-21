@@ -9,7 +9,9 @@ version: 2
 updates:
   # GitHub Actions dependencies (grouped into single PR)
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/go-checks"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -37,6 +39,8 @@ updates:
       - "/"
       - "/build"
       - "/docker"
+      - "/tools/images/actionlint"
+      - "/tools/images/kubeconform"
     schedule:
       interval: "weekly"
       day: "wednesday"
@@ -103,8 +107,27 @@ updates:
   # Groups apply per package-ecosystem entry.
   #
   # Current go.mod files detected:
-  # - / (root)
+  # - / (operator)
+  # - /tools (build commands)
   # =============================================================================
+
+  # Build tools have an isolated module so updates cannot change the app graph.
+  - package-ecosystem: "gomod"
+    directory: "/tools"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "09:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      go-build-tools:
+        patterns:
+          - "*"
 
   # Main Go modules (grouped into single PR)
   - package-ecosystem: "gomod"

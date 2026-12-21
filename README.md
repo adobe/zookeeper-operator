@@ -53,7 +53,7 @@ The operator itself is built with the [Operator framework](https://github.com/op
 - Helm **3.8 or newer** for stable OCI chart installation (CI also checks Helm 4).
 
 Live CI targets Kubernetes **1.34**, the minimum supported minor, using the
-kind version pinned in the Makefile and node image pinned in
+kind version pinned in `tools/go.mod` and node image pinned in
 `.github/workflows/e2e.yaml`.
 Newer minors are not tested or guaranteed. Use current security
 patches in production; the pinned CI patches are reproducible test fixtures.
@@ -522,8 +522,8 @@ The list of available commands are
 
 `make test` runs the fast unit suite without Kubernetes binaries.
 Run `make test-envtest` for the opt-in manager and controller API-server tests. This target
-installs the `ENVTEST_TOOL_VERSION` pinned in the Makefile and downloads
-its `ENVTEST_K8S_VERSION` assets into `bin/k8s`.
+installs setup-envtest from `tools/go.mod` and downloads the
+`ENVTEST_K8S_VERSION` assets pinned in the Makefile into `bin/k8s`.
 Missing or unusable assets fail the target instead of skipping tests.
 The same target gates CI and releases.
 
@@ -547,15 +547,30 @@ Publish a GitHub release to build and publish the new images, then update
 `DefaultZkContainerVersion` separately if the operator should default to that
 published image. Existing clusters require an explicit image-tag upgrade.
 
-Run `./update-go-deps.sh` to update Go to the latest stable release, Go modules,
-and build-tool pins in the Makefile and CI workflows: kustomize (within v5),
-controller-tools, kind, setup-envtest, golangci-lint, Helm, kubeconform and actionlint.
+Dependabot owns application and build-tool Go dependencies, GitHub Actions
+references, literal Docker image pins, and Gradle dependencies (configured in
+`.github/dependabot.yml`). Update the operator builder's Alpine suffix in
+[`Dockerfile`](Dockerfile) manually because its tag uses `GO_VERSION`.
+
+Go tools use `tool` directives in the isolated
+[`tools/go.mod`](tools/go.mod): kustomize, controller-gen, setup-envtest, kind,
+and golangci-lint. Make installs these pinned tools into `bin/`, using Go's build
+cache rather than reusing potentially stale binaries. Tool updates cannot change
+the operator's module graph. Run `make kustomize controller-gen setup-envtest kind
+golangci-lint` to install all five tools.
+
+The actionlint and kubeconform images are pinned in Dockerfiles under
+`tools/images/`, also managed by Dependabot; CI builds local aliases from those
+files instead of embedding upstream tags in shell commands.
+
+Run `./update-go-deps.py` for the remaining pins: Go's latest stable release,
+Helm's action input version, kind node images, and envtest Kubernetes assets.
 It updates kind node-image tags/digests from official kind releases and envtest
 assets within their existing Kubernetes minors; it does not advance the support
 floor or add matrix minors. Node digests are checked against the registry before
-any pins are written. Schema validation derives patch versions from the same
-matrix, so it follows node-image updates automatically.
-CI image tags and digests are updated together;
+any pins are written. CI uses the pinned kind command to start each node image
+and load a local test image. Schema validation derives patch versions from the
+same matrix, so it follows node-image updates automatically.
 Helm versions stay synchronized between CI and releases.
 The Go version in `go.mod` and the Dockerfile's major.minor fallback stay
 synchronized; CI and Makefile builds derive their Go version from `go.mod`.
@@ -564,16 +579,20 @@ Go version downgrades are rejected.
 Requires Go, Make, curl, Python 3.9+, authenticated GitHub CLI (`gh auth login`),
 and Docker CLI with Buildx. The script enables automatic Go toolchain downloads
 with `GOTOOLCHAIN=auto`. All Go/build-tool lookups and pin matches must succeed
-before build configuration is written. Go module updates are then checked with
-`go build ./...`.
-Finally, `make manifests generate` regenerates code, CRDs and the Helm chart CRD;
+before build configuration is written. The script changes only the Go version
+directive in `go.mod`, not module requirements or `go.sum`; it does not run
+`go get` or `go mod tidy`. The existing module graph is validated with
+`go build -mod=readonly ./...`.
+Finally, `make generate` regenerates code, CRDs and the Helm chart CRD;
 generation failures stop the updater.
 Review the diff and run the relevant CI checks before committing: stable releases
 can still introduce breaking changes.
 
-GitHub Actions references, general Docker images and Gradle dependencies remain
-managed by Dependabot. Zizmor uses the default binary version selected by its
-action. Java and ZooKeeper versions are not changed by this script.
+The script leaves `tools/go.mod`, `tools/go.sum`, and tool image Dockerfiles
+untouched. Its root Dockerfile edit only synchronizes the Go-version fallback;
+base image references are left alone.
+Zizmor uses the default binary version selected by its action. Java and ZooKeeper
+versions are not changed by this script.
 
 The e2e workflow builds source runtime images once, transfers the same images
 to both kind jobs, and runs every scenario serially on each Kubernetes version.

@@ -108,7 +108,7 @@ filesystem policy compatible with your operator image; an arbitrary `runAsUser`
 is not guaranteed to work. Additional sidecars keep their own settings.
 
 Run the chart and deployment rendering regression tests with Helm, Go, and the
-Makefile-pinned Kustomize installed:
+Kustomize version pinned in [`tools/go.mod`](../../tools/go.mod):
 
 ```bash
 make kustomize
