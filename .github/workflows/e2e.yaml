@@ -2,14 +2,11 @@
 # commit, loaded directly into kind and deployed in-cluster: running it
 # in the test process (RUN_LOCAL=true) cannot work, because the reconciler
 # connects to ZooKeeper through cluster DNS (*.svc.cluster.local), which does
-# not resolve on the runner. The suite runs on pull requests, weekly,
-# and on demand.
+# not resolve on the runner. The suite runs on pull requests and on demand.
 name: e2e
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 3 * * 1'
   pull_request:
 
 permissions:
