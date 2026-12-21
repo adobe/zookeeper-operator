@@ -2,16 +2,12 @@
 # commit, loaded directly into kind and deployed in-cluster: running it
 # in the test process (RUN_LOCAL=true) cannot work, because the reconciler
 # connects to ZooKeeper through cluster DNS (*.svc.cluster.local), which does
-# not resolve on the runner. The suite takes a long time, so it runs on
-# demand, weekly, and on pull requests labelled "e2e".
+# not resolve on the runner. The suite runs on pull requests and on demand.
 name: e2e
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 3 * * 1'
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
@@ -23,7 +19,6 @@ concurrency:
 jobs:
   images:
     name: build e2e images
-    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -73,7 +68,6 @@ jobs:
   e2e:
     name: e2e (Kubernetes ${{ matrix.kubernetes }})
     needs: images
-    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e') }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
