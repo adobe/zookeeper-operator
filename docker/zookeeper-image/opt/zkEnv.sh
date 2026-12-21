@@ -137,11 +137,29 @@ then
     CLASSPATH=`cygpath -wp "$CLASSPATH"`
 fi
 
-#echo "CLASSPATH=$CLASSPATH"
+export CLASSPATH
 
-ZK_SERVER_HEAP="-XX:InitialRAMPercentage=30 -XX:MaxRAMPercentage=70 -XX:MinRAMPercentage=70"
-ZK_PERF_OPTS="-server -XX:+UseG1GC -XX:MetaspaceSize=96m -XX:G1HeapRegionSize=16M -XX:MinMetaspaceFreeRatio=50 -XX:MaxMetaspaceFreeRatio=80 -XX:MaxGCPauseMillis=20 -XX:InitiatingHeapOccupancyPercent=35 -XX:+ExplicitGCInvokesConcurrent -Djava.awt.headless=true -Dsun.net.inetaddr.ttl=60"
-export SERVER_JVMFLAGS="$ZK_SERVER_HEAP $ZK_PERF_OPTS $SERVER_JVMFLAGS"
+# TODO: When the image's ZooKeeper pin advances to 3.10+ from
+# https://dlcdn.apache.org/zookeeper/stable/, retire this shim for that build:
+# 1. In docker/zookeeper-image/Dockerfile, remove the COPY that replaces
+#    bin/zkEnv.sh. Upstream 3.10+ already exports CLASSPATH for zkServer.sh.
+#    Keep the shim for any 3.8/3.9 builds: those upstream scripts turn
+#    ZK_SERVER_HEAP=omit into the invalid Java option -Xmxomitm.
+# 2. Set ZK_SERVER_HEAP=omit in the 3.10+ image. Otherwise upstream adds
+#    -Xmx1000m, which takes precedence over our percentage-based heap sizing.
+# 3. Keep both native java.env hooks: the image links /conf/java.env to the
+#    defaults file, and zookeeperStart.sh links it from /data/conf because
+#    the operator's ConfigMap shadows /conf. No patch to upstream zkEnv.sh is
+#    needed. A custom configuration that replaces the image hook must source
+#    /usr/local/share/zookeeper/java.env to retain image tuning
+#    after this shim's fallback goes away.
+# 4. Run the zookeeper-images smoke checks. Verify that zkServer.sh version
+#    works, print-cmd shows the percentage defaults once with no generated
+#    -Xmx, and caller SERVER_JVMFLAGS still win in standalone and managed pods.
+
+# Fall back when a mounted or custom config does not use the image's java.env.
+# shellcheck source=java.env
+. /usr/local/share/zookeeper/java.env
 
 # default heap for zookeeper client
 ZK_CLIENT_HEAP="${ZK_CLIENT_HEAP:-256}"
