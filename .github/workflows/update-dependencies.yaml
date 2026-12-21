@@ -36,7 +36,7 @@ jobs:
             go.sum
             tools/go.sum
       - uses: docker/setup-buildx-action@v4
-      - name: Update Go toolchain and unmanaged build pins
+      - name: Update Go, build pins, and ZooKeeper stable
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./update-go-deps.py
@@ -55,15 +55,16 @@ jobs:
           token: ${{ secrets.PAT }}
           base: ${{ github.event.repository.default_branch }}
           branch: automation/update-dependencies
-          title: 'chore(deps): refresh Go toolchain and build pins'
+          title: 'chore(deps): refresh Go, build pins, and ZooKeeper stable'
           commit-message: |
-            chore(deps): refresh Go toolchain and build pins
+            chore(deps): refresh Go, build pins, and ZooKeeper stable
 
             Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
           author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
           add-paths: |
             **/go.mod
             **/Dockerfile*
+            docker/zu/build.gradle.kts
             Makefile
             .github/actions
             .github/workflows
@@ -75,12 +76,13 @@ jobs:
 
             - Update Go and synchronize the Dockerfile fallback.
             - Refresh Helm's action input, kind node-image digests, and envtest assets within existing Kubernetes minors.
-            - Leave Go modules, GitHub Actions, literal Docker image pins, and Gradle dependencies to Dependabot.
+            - Update ZooKeeper to the release Apache lists as stable.
+            - Leave Go modules, GitHub Actions, Docker image pins, and other Gradle dependencies to Dependabot.
             - Regenerate code, manifests, and the Helm chart CRD.
 
             ### Purpose of the change
 
-            Keep toolchain and build pins not managed by Dependabot current.
+            Update pins that Dependabot does not manage.
 
             ### What the code does
 

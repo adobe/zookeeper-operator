@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Update toolchain/build pins not managed by Dependabot; validate and regenerate.
+"""Update pins not managed by Dependabot; validate and regenerate.
 
 Dependabot owns Go modules, GitHub Actions references, Docker base images, and
-Gradle dependencies. This script never resolves or upgrades application modules.
+Gradle dependencies other than ZooKeeper. This script never upgrades Go modules.
 """
 
 import json
@@ -227,6 +227,22 @@ def update_helm(pins):
     print(f"Helm: {version}", flush=True)
 
 
+def update_zookeeper(pins):
+    index = output("curl", "--fail", "--silent", "--show-error", "--max-time", "30",
+                   "https://dlcdn.apache.org/zookeeper/stable/")
+    versions = set(re.findall(
+        r"""<a\b[^>]*\shref\s*=\s*['"]apache-zookeeper-([0-9]+\.[0-9]+\.[0-9]+)-bin\.tar\.gz['"]""",
+        index))
+    if len(versions) != 1:
+        raise ValueError("Expected one Apache ZooKeeper stable binary archive in the distribution directory")
+    version, = versions
+    current = output("./scripts/zookeeper-version.sh")
+    if version_tuple(version) < version_tuple(current):
+        raise ValueError(f"Refusing to downgrade ZooKeeper from {current} to {version}")
+    pins.update("docker/zu/build.gradle.kts", r'^(val zookeeperVersion = ")[0-9.]+(?="$)', version)
+    print(f"ZooKeeper stable: {version}", flush=True)
+
+
 def main():
     os.chdir(ROOT)
     for command in ("go", "gh", "docker", "make", "curl"):
@@ -239,6 +255,7 @@ def main():
     update_kind(pins)
     update_envtest(pins)
     update_helm(pins)
+    update_zookeeper(pins)
     pins.write()
 
     # Validate the existing module graph without modifying Dependabot's files.

@@ -46,6 +46,10 @@ FIXTURES = {
         "tool sigs.k8s.io/kind\n"
     ),
     "tools/go.sum": "unchanged tool checksums\n",
+    "docker/zu/build.gradle.kts": (
+        'val zookeeperVersion = "3.9.7"\n'
+        'implementation("ch.qos.logback:logback-classic:1.6.8")\n'
+    ),
     "tools/images/actionlint/Dockerfile": "FROM rhysd/actionlint:1.7.12\n",
     "tools/images/kubeconform/Dockerfile": "FROM ghcr.io/yannh/kubeconform:v0.8.0\n",
     "extra/submod/go.mod": "module example.org/submod\n\ngo 1.25.0\n",
@@ -59,6 +63,14 @@ FIXTURES = {
         "image: kindest/node:v1.34.1@sha256:" + "0" * 64 + "\n"
     ),
 }
+
+ZOOKEEPER_BINARY_LINK = '<a href="apache-zookeeper-3.10.2-bin.tar.gz">Binary</a>\n'
+ZOOKEEPER_STABLE_INDEX = ZOOKEEPER_BINARY_LINK + (
+    '<a href="/zookeeper/">Parent Directory</a>\n'
+    '<a href="apache-zookeeper-3.10.2-bin.tar.gz.asc">Signature</a>\n'
+    '<a href="apache-zookeeper-3.10.2-bin.tar.gz.sha512">Checksum</a>\n'
+    '<a href="apache-zookeeper-3.10.2.tar.gz">Source</a>\n'
+)
 
 # Only external commands are faked; the updater edits real fixture files.
 FAKE_TOOL = """#!/usr/bin/env python3
@@ -90,9 +102,12 @@ if tool == "make":
 if os.environ.get("FAIL_TOOL") == tool:
     sys.exit("simulated lookup failure")
 if tool == "curl":
-    if args != ["--fail", "--silent", "--show-error", "https://go.dev/VERSION?m=text"]:
-        sys.exit("unexpected Go release lookup")
-    print(os.environ.get("GO_RELEASE", "go1.99.2\\ntime 2099-01-01T00:00:00Z"))
+    if args[-1] == "https://go.dev/VERSION?m=text":
+        print(os.environ.get("GO_RELEASE", "go1.99.2\\ntime 2099-01-01T00:00:00Z"))
+    elif args[-1] == "https://dlcdn.apache.org/zookeeper/stable/":
+        print(os.environ["ZOOKEEPER_STABLE_INDEX"])
+    else:
+        sys.exit("unexpected release lookup")
 elif tool == "gh":
     if args[-1] == "repos/kubernetes-sigs/kind/releases?per_page=100":
         minors = ("1.35",) if os.environ.get("NO_NODE_IMAGE") else ("1.34", "1.35")
@@ -133,6 +148,8 @@ class UpdateDepsTest(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text)
         shutil.copy2(ROOT / "update-go-deps.py", self.root / "update-go-deps.py")
+        (self.root / "scripts").mkdir()
+        shutil.copy2(ROOT / "scripts/zookeeper-version.sh", self.root / "scripts")
         self.bin = self.root / "bin"
         self.bin.mkdir()
         for name in ("go", "gh", "docker", "make", "curl"):
@@ -144,7 +161,8 @@ class UpdateDepsTest(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(self.root / "update-go-deps.py")],
             cwd=cwd or self.root,
-            env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", **env},
+            env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
+                 "ZOOKEEPER_STABLE_INDEX": ZOOKEEPER_STABLE_INDEX, **env},
             text=True,
             capture_output=True,
         )
@@ -187,6 +205,32 @@ class UpdateDepsTest(unittest.TestCase):
         self.assertIn("go 1.99.2\n", (self.root / "go.mod").read_text())
         self.assertTrue((self.root / "go-commands.log").exists())
         self.assertFalse((self.bin / "go-commands.log").exists())
+
+    def test_zookeeper_follows_apaches_stable_binary_across_minor_versions(self):
+        result = self.run_updater(ZOOKEEPER_STABLE_INDEX=ZOOKEEPER_STABLE_INDEX + ZOOKEEPER_BINARY_LINK)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        name = "docker/zu/build.gradle.kts"
+        self.assertEqual(self.snapshot()[name], FIXTURES[name].replace('"3.9.7"', '"3.10.2"'))
+
+    def test_missing_ambiguous_or_prerelease_zookeeper_binary_leaves_pins_alone(self):
+        before = self.snapshot()
+        for index in (
+            ZOOKEEPER_STABLE_INDEX.removeprefix(ZOOKEEPER_BINARY_LINK),
+            ZOOKEEPER_STABLE_INDEX.replace("3.10.2", "3.10.2-rc1"),
+            ZOOKEEPER_STABLE_INDEX + ZOOKEEPER_BINARY_LINK.replace("3.10.2", "3.10.3"),
+        ):
+            with self.subTest(index=index):
+                result = self.run_updater(ZOOKEEPER_STABLE_INDEX=index)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Apache ZooKeeper stable binary archive", result.stderr)
+                self.assertEqual(before, self.snapshot())
+
+    def test_zookeeper_stable_update_does_not_downgrade(self):
+        before = self.snapshot()
+        result = self.run_updater(ZOOKEEPER_STABLE_INDEX=ZOOKEEPER_STABLE_INDEX.replace("3.10.2", "3.9.6"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Refusing to downgrade ZooKeeper", result.stderr)
+        self.assertEqual(before, self.snapshot())
 
     def test_failed_or_invalid_metadata_does_not_edit_build_pins(self):
         before = self.snapshot()

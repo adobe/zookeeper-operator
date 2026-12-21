@@ -57,8 +57,7 @@ updates:
         patterns:
           - "*"
 
-  # Gradle dependencies for the "zu" helper tool. The ZooKeeper dependency
-  # uses zookeeperVersion in build.gradle.kts, shared with server-image builds.
+  # Gradle dependencies for the "zu" helper tool.
   - package-ecosystem: "gradle"
     directory: "/docker/zu"
     schedule:
@@ -71,15 +70,14 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    ignore:
+      # The update-dependencies workflow checks which release Apache marks as stable.
+      - dependency-name: "org.apache.zookeeper:zookeeper"
+        versions: [">= 0"]
     groups:
-      zookeeper:
-        patterns:
-          - "org.apache.zookeeper:*"
       gradle-dependencies:
         patterns:
           - "*"
-        exclude-patterns:
-          - "org.apache.zookeeper:*"
 
 
   # =============================================================================
