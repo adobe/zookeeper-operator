@@ -585,8 +585,7 @@ with `GOTOOLCHAIN=auto`. All release lookups and pin matches must succeed
 before build configuration is written. The script changes only the Go version
 directive in `go.mod` files, not module/tool requirements or `go.sum` files;
 it does not run
-`go get` or `go mod tidy`. The existing module graph is validated with
-`go build -mod=readonly ./...`.
+`go get` or `go mod tidy`. Builds, lint, and tests are left to the normal PR checks.
 Finally, `make generate` regenerates code, CRDs and the Helm chart CRD;
 generation failures stop the updater.
 Review the diff and run the relevant CI checks before committing: stable releases
@@ -611,10 +610,10 @@ Run them with `python3 -B -m unittest discover -s scripts -p 'test_*.py'`;
 they require only Python, Bash, and Git (no network or build-tool installation).
 
 The `update-dependencies` workflow runs every Monday at 08:17 UTC and can also
-be started manually. It runs the updater, build-script safety tests, formatting, license,
-vet, unit, and API-server integration checks before creating or updating one PR from
-`automation/update-dependencies`. No PR is created when nothing changes;
-merging remains manual.
+be started manually. It updates pins and regenerates affected files before
+creating or updating one PR from `automation/update-dependencies`. The workflow
+does not run builds, lint, or tests: the normal PR checks perform validation.
+No PR is created when nothing changes; merging remains manual.
 
 The workflow requires the repository secret `PAT`, with Contents, Pull requests,
 and Workflows read/write permissions for this repository. Workflow permission
