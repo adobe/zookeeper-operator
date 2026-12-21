@@ -24,5 +24,7 @@ not change merely to install or upgrade build tools.
 images used by workflow checks. Dependabot's Docker configuration includes both
 directories. CI builds local aliases that preserve the upstream entrypoints.
 
-The Python updater owns only Go toolchain synchronization, Helm's action input,
-kind node images, and envtest Kubernetes assets. It does not update files here.
+The Python updater synchronizes the `go` directive in `tools/go.mod` with the
+root `go.mod`, alongside Helm's action input, kind node images, and envtest
+Kubernetes assets. It leaves tool/module requirements, `tools/go.sum`, and the
+tool image Dockerfiles to Dependabot.

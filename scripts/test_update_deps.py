@@ -36,13 +36,27 @@ FIXTURES = {
         "  with:\n"
         "    version: v4.0.0\n"
     ),
-    "tools/go.mod": "module example.org/tools\n\ngo 1.27.4\n",
+    ".github/actions/helm-check/action.yml": (
+        "- uses: azure/setup-helm@v4\n"
+        "  with:\n"
+        "    version: v4.0.0\n"
+    ),
+    "tools/go.mod": (
+        "module example.org/tools\n\ngo 1.25.0\n\n"
+        "tool sigs.k8s.io/kind\n"
+    ),
     "tools/go.sum": "unchanged tool checksums\n",
     "tools/images/actionlint/Dockerfile": "FROM rhysd/actionlint:1.7.12\n",
     "tools/images/kubeconform/Dockerfile": "FROM ghcr.io/yannh/kubeconform:v0.8.0\n",
+    "extra/submod/go.mod": "module example.org/submod\n\ngo 1.25.0\n",
+    ".worktrees/ignored/go.mod": "module example.org/ignored\n\ngo 1.25.0\n",
+    "vendor/ignored/go.mod": "module example.org/vendor\n\ngo 1.25.0\n",
     ".github/workflows/e2e.yaml": (
         'kubernetes: "1.34"\n'
         "node_image: kindest/node:v1.34.1@sha256:" + "0" * 64 + "\n"
+    ),
+    ".github/workflows/kind-smoke.yaml": (
+        "image: kindest/node:v1.34.1@sha256:" + "0" * 64 + "\n"
     ),
 }
 
@@ -143,14 +157,26 @@ class UpdateDepsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         after = self.snapshot()
         self.assertIn("go 1.99.2\n", after["go.mod"])
+        self.assertIn("go 1.99.2\n", after["tools/go.mod"])
+        self.assertIn("go 1.99.2\n", after["extra/submod/go.mod"])
+        self.assertIn("go 1.25.0\n", after[".worktrees/ignored/go.mod"])
+        self.assertIn("go 1.25.0\n", after["vendor/ignored/go.mod"])
         self.assertIn("ARG GO_VERSION=1.99\n", after["Dockerfile"])
-        for name in (".github/workflows/ci.yaml", ".github/workflows/release.yml"):
+        for name in (
+            ".github/workflows/ci.yaml",
+            ".github/workflows/release.yml",
+            ".github/actions/helm-check/action.yml",
+        ):
             self.assertIn("version: v4.99.0", after[name])
         self.assertIn("ENVTEST_K8S_VERSION = 1.34.9", after["Makefile"])
         workflow = after[".github/workflows/e2e.yaml"]
         self.assertIn('kubernetes: "1.34"', workflow)
         self.assertIn("kindest/node:v1.34.9@sha256:" + "b" * 64, workflow)
         self.assertNotIn("1.35", workflow)
+        self.assertIn(
+            "kindest/node:v1.34.9@sha256:" + "b" * 64,
+            after[".github/workflows/kind-smoke.yaml"],
+        )
         result = self.run_updater()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(after, self.snapshot())
@@ -185,21 +211,26 @@ class UpdateDepsTest(unittest.TestCase):
                 self.assertEqual(before, self.snapshot())
 
     def test_go_version_is_not_downgraded(self):
-        path = self.root / "go.mod"
-        path.write_text("module example.org/test\n\ngo 1.100.0\n")
-        before = self.snapshot()
-        result = self.run_updater()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Refusing to downgrade Go", result.stderr)
-        self.assertEqual(before, self.snapshot())
+        original = self.snapshot()
+        for modfile in ("go.mod", "tools/go.mod"):
+            with self.subTest(modfile=modfile):
+                for filename, text in original.items():
+                    (self.root / filename).write_text(text)
+                (self.root / modfile).write_text("module example.org/test\n\ngo 1.100.0\n")
+                before = self.snapshot()
+                result = self.run_updater()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"Refusing to downgrade Go in {modfile}", result.stderr)
+                self.assertEqual(before, self.snapshot())
 
     def test_missing_pins_fail_without_partial_updates(self):
         original = self.snapshot()
         for name, old, new in (
             ("Dockerfile", "ARG GO_VERSION=", "ARG OTHER="),
             ("go.mod", "\ngo ", "\nnot-go "),
+            ("tools/go.mod", "\ngo ", "\nnot-go "),
             ("Makefile", "ENVTEST_K8S_VERSION", "OTHER_VERSION"),
-            (".github/workflows/release.yml", "azure/setup-helm@", "other/setup-helm@"),
+            (".github/workflows/release.yml", "version: v4.0.0", "version: latest"),
         ):
             with self.subTest(name=name):
                 for filename, text in original.items():
@@ -217,9 +248,11 @@ class UpdateDepsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         after = self.snapshot()
         self.assertEqual(after["go.mod"], before["go.mod"].replace("go 1.25.0", "go 1.99.2"))
+        self.assertEqual(after["tools/go.mod"],
+                         before["tools/go.mod"].replace("go 1.25.0", "go 1.99.2"))
         self.assertEqual(after["go.sum"], before["go.sum"])
         for filename in before:
-            if filename.startswith("tools/"):
+            if filename.startswith("tools/") and filename != "tools/go.mod":
                 self.assertEqual(after[filename], before[filename])
         self.assertEqual(after["Dockerfile"],
                          before["Dockerfile"].replace("GO_VERSION=1.25", "GO_VERSION=1.99"))
