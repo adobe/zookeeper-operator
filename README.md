@@ -52,8 +52,8 @@ The operator itself is built with the [Operator framework](https://github.com/op
 - Access to a Kubernetes **1.34 or newer** cluster.
 - Helm **3.8 or newer** for stable OCI chart installation (CI also checks Helm 4).
 
-Live CI targets Kubernetes **1.34**, the minimum supported minor, using the
-kind version pinned in `tools/go.mod` and node image pinned in
+Live CI targets Kubernetes **1.35** using the kind version pinned in
+`tools/go.mod` and the node image pinned in
 `.github/workflows/e2e.yaml`.
 Newer minors are not tested or guaranteed. Use current security
 patches in production; the pinned CI patches are reproducible test fixtures.
