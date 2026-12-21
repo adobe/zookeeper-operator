@@ -167,6 +167,8 @@ RUN set -eux; \
     rm -rf "$GNUPGHOME" "KEYS" "$DISTRO_NAME.tar.gz" "$DISTRO_NAME.tar.gz.asc" "$DISTRO_NAME/docs"; \
     chown -R zookeeper:zookeeper "/$DISTRO_NAME"
 COPY opt/zkEnv.sh /$DISTRO_NAME/bin/zkEnv.sh
+COPY opt/java.env /usr/local/share/zookeeper/java.env
+RUN ln -sfn /usr/local/share/zookeeper/java.env "$ZOO_CONF_DIR/java.env"
 
 WORKDIR /$DISTRO_NAME
 VOLUME ["$ZOO_DATA_DIR", "$ZOO_DATA_LOG_DIR", "$ZOO_LOG_DIR"]

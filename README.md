@@ -52,11 +52,10 @@ The operator itself is built with the [Operator framework](https://github.com/op
 - Access to a Kubernetes **1.34 or newer** cluster.
 - Helm **3.8 or newer** for stable OCI chart installation (CI also checks Helm 4).
 
-Live CI targets Kubernetes **1.34**, the minimum supported minor, using the
-kind version pinned in `tools/go.mod` and node image pinned in
-`.github/workflows/e2e.yaml`.
-Newer minors are not tested or guaranteed. Use current security
-patches in production; the pinned CI patches are reproducible test fixtures.
+Live CI targets the oldest Kubernetes minor that [upstream still supports](https://kubernetes.io/releases/),
+including releases in security-only maintenance. See `.github/workflows/e2e.yaml`
+for the exact kind node image. Use current security patches in production; the CI
+pins are reproducible test fixtures.
 Kubernetes versions below 1.34 are no longer supported, and the Helm chart
 rejects them. Keep an earlier operator/chart release for older clusters.
 
@@ -535,8 +534,10 @@ full reconciliation and storage behavior still require the live kind e2e suite.
 
 ### Update dependencies
 
-Dependabot checks ZooKeeper releases on Maven Central weekly, with a seven-day
-cooldown, and opens a separate ZooKeeper PR. The `zookeeperVersion` variable in
+The weekly `update-dependencies` workflow reads the version from the binary
+archive in [Apache's ZooKeeper stable directory](https://dlcdn.apache.org/zookeeper/stable/).
+It does not use Apache's current release or downgrade ZooKeeper. The
+`zookeeperVersion` variable in
 [`docker/zu/build.gradle.kts`](docker/zu/build.gradle.kts) controls both the
 server image and the `zu` client dependency. Run `make build-zk-image` to build
 both images locally. Direct builds of `docker/zookeeper-image` must pass
@@ -548,8 +549,8 @@ Publish a GitHub release to build and publish the new images, then update
 published image. Existing clusters require an explicit image-tag upgrade.
 
 Dependabot owns application and build-tool Go dependencies, GitHub Actions
-references, literal Docker image pins, and Gradle dependencies (configured in
-`.github/dependabot.yml`). Update the operator builder's Alpine suffix in
+references, literal Docker image pins, and Gradle dependencies other than
+ZooKeeper (see `.github/dependabot.yml`). Update the operator builder's Alpine suffix in
 [`Dockerfile`](Dockerfile) manually because its tag uses `GO_VERSION`.
 
 Go tools use `tool` directives in the isolated
@@ -563,11 +564,12 @@ The actionlint and kubeconform images are pinned in Dockerfiles under
 `tools/images/`, also managed by Dependabot; CI builds local aliases from those
 files instead of embedding upstream tags in shell commands.
 
-Run `./update-go-deps.py` for the remaining pins: Go's latest stable release,
-Helm's action input version, kind node images, and envtest Kubernetes assets.
-It updates kind node-image tags/digests from official kind releases and envtest
-assets within their existing Kubernetes minors; it does not advance the support
-floor or add matrix minors. Node digests are checked against the registry before
+Run `./update-deps.py` to update Go, Helm's action input version, kind node
+images, envtest Kubernetes assets, and ZooKeeper.
+It reads the [upstream Kubernetes release schedule](https://raw.githubusercontent.com/kubernetes/website/main/data/releases/schedule.yaml)
+to select the oldest released minor that has not reached end of life, then pins the latest
+published kind image and envtest assets for that minor. It does not change the
+chart's support floor. Node digests are checked against the registry before
 any pins are written. CI uses the pinned kind command to start each node image
 and load a local test image. Schema validation derives patch versions from the
 same matrix, so it follows node-image updates automatically.
@@ -577,9 +579,9 @@ major.minor fallback stay synchronized; CI and Makefile builds derive their Go
 version from the root `go.mod`.
 Go version downgrades are rejected.
 
-Requires Go, Make, curl, Python 3.9+, authenticated GitHub CLI (`gh auth login`),
-and Docker CLI with Buildx. The script enables automatic Go toolchain downloads
-with `GOTOOLCHAIN=auto`. All Go/build-tool lookups and pin matches must succeed
+Requires Go, Make, curl, Python 3.9+, `yq` v4 (Mike Farah), authenticated GitHub CLI
+(`gh auth login`), and Docker CLI with Buildx. The script enables automatic Go toolchain downloads
+with `GOTOOLCHAIN=auto`. All release lookups and pin matches must succeed
 before build configuration is written. The script changes only the Go version
 directive in `go.mod` files, not module/tool requirements or `go.sum` files;
 it does not run
@@ -594,8 +596,8 @@ The script leaves `tools/go.sum`, tool/module requirements, and tool image
 Dockerfiles untouched. Its root Dockerfile edit only synchronizes the Go-version
 fallback;
 base image references are left alone.
-Zizmor uses the default binary version selected by its action. Java and ZooKeeper
-versions are not changed by this script.
+Zizmor uses the default binary version selected by its action. The script does
+not change the Java version.
 
 The e2e workflow builds source runtime images once, transfers the same images
 to both kind jobs, and runs every scenario serially on each Kubernetes version.

@@ -183,6 +183,10 @@ cp -f /conf/log4j-quiet.properties $ZOOCFGDIR
 cp -f /conf/logback.xml $ZOOCFGDIR
 cp -f /conf/logback-quiet.xml $ZOOCFGDIR
 cp -f /conf/env.sh $ZOOCFGDIR
+# The ConfigMap shadows the image's java.env in /conf.
+if [[ ! -e "$ZOOCFGDIR/java.env" && ! -L "$ZOOCFGDIR/java.env" ]]; then
+  ln -s /usr/local/share/zookeeper/java.env "$ZOOCFGDIR/java.env" || exit 1
+fi
 
 if [ -f $DYNCONFIG ]; then
   # Node registered, start server
