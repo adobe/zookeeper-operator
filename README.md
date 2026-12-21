@@ -572,15 +572,17 @@ any pins are written. CI uses the pinned kind command to start each node image
 and load a local test image. Schema validation derives patch versions from the
 same matrix, so it follows node-image updates automatically.
 Helm versions stay synchronized between CI and releases.
-The Go version in `go.mod` and the Dockerfile's major.minor fallback stay
-synchronized; CI and Makefile builds derive their Go version from `go.mod`.
+The Go version across all `go.mod` files in the repository and the Dockerfile's
+major.minor fallback stay synchronized; CI and Makefile builds derive their Go
+version from the root `go.mod`.
 Go version downgrades are rejected.
 
 Requires Go, Make, curl, Python 3.9+, authenticated GitHub CLI (`gh auth login`),
 and Docker CLI with Buildx. The script enables automatic Go toolchain downloads
 with `GOTOOLCHAIN=auto`. All Go/build-tool lookups and pin matches must succeed
 before build configuration is written. The script changes only the Go version
-directive in `go.mod`, not module requirements or `go.sum`; it does not run
+directive in `go.mod` files, not module/tool requirements or `go.sum` files;
+it does not run
 `go get` or `go mod tidy`. The existing module graph is validated with
 `go build -mod=readonly ./...`.
 Finally, `make generate` regenerates code, CRDs and the Helm chart CRD;
@@ -588,8 +590,9 @@ generation failures stop the updater.
 Review the diff and run the relevant CI checks before committing: stable releases
 can still introduce breaking changes.
 
-The script leaves `tools/go.mod`, `tools/go.sum`, and tool image Dockerfiles
-untouched. Its root Dockerfile edit only synchronizes the Go-version fallback;
+The script leaves `tools/go.sum`, tool/module requirements, and tool image
+Dockerfiles untouched. Its root Dockerfile edit only synchronizes the Go-version
+fallback;
 base image references are left alone.
 Zizmor uses the default binary version selected by its action. Java and ZooKeeper
 versions are not changed by this script.
