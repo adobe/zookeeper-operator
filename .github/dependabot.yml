@@ -13,8 +13,7 @@ updates:
       - "/"
       - "/.github/actions/go-checks"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "UTC"
     cooldown:
@@ -27,23 +26,25 @@ updates:
         patterns:
           - "*"
 
-  # Docker base images (grouped into single PR)
+  # Docker base images and tool Dockerfiles (grouped into single PR)
   # Every directory containing a Dockerfile must be listed explicitly:
   # Dependabot does not search subdirectories.
   #
   # docker/Dockerfile takes its Apache ZooKeeper base image from the
   # BASE_IMAGE build arg (built from docker/zookeeper-image in the same
   # release job), so there is no base image tag for Dependabot to bump there.
+  # In docker/zookeeper-image, the ZooKeeper server version comes from Gradle;
+  # Dependabot updates only its Debian base image.
   - package-ecosystem: "docker"
     directories:
       - "/"
       - "/build"
       - "/docker"
+      - "/docker/zookeeper-image"
       - "/tools/images/actionlint"
       - "/tools/images/kubeconform"
     schedule:
-      interval: "weekly"
-      day: "wednesday"
+      interval: "monthly"
       time: "09:00"
       timezone: "UTC"
     cooldown:
@@ -53,25 +54,6 @@ updates:
       include: "scope"
     groups:
       docker-dependencies:
-        patterns:
-          - "*"
-
-  # The ZooKeeper server version comes from the Gradle variable below.
-  # This entry updates only the Debian base image.
-  - package-ecosystem: "docker"
-    directory: "/docker/zookeeper-image"
-    schedule:
-      interval: "weekly"
-      day: "wednesday"
-      time: "09:00"
-      timezone: "UTC"
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      zookeeper-image-dependencies:
         patterns:
           - "*"
 
@@ -111,9 +93,11 @@ updates:
   # - /tools (build commands)
   # =============================================================================
 
-  # Build tools have an isolated module so updates cannot change the app graph.
+  # Go modules across operator and isolated build-tool module (grouped into single PR)
   - package-ecosystem: "gomod"
-    directory: "/tools"
+    directories:
+      - "/"
+      - "/tools"
     schedule:
       interval: "weekly"
       day: "tuesday"
@@ -125,24 +109,6 @@ updates:
       prefix: "chore"
       include: "scope"
     groups:
-      go-build-tools:
-        patterns:
-          - "*"
-
-  # Main Go modules (grouped into single PR)
-  - package-ecosystem: "gomod"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "tuesday"
-      time: "09:00"
-      timezone: "UTC"
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      main-go-dependencies:
+      go-dependencies:
         patterns:
           - "*"
