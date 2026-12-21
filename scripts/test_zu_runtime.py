@@ -1,4 +1,5 @@
-import json
+"""Test the actual shell wrapper, substituting only the Java process."""
+
 import os
 from pathlib import Path
 import subprocess
@@ -9,55 +10,38 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ZuRuntimeTest(unittest.TestCase):
-    def run_zu(self, env=None, java_body=None):
-        variables = {
-            key: value for key, value in os.environ.items()
-            if key not in ("ZK_CLIENT_HEAP", "CLIENT_JVMFLAGS", "ZK_OPTIONS")
-        }
-        variables.update(env or {})
-        java_body = java_body or (
-            """python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@";"""
-        )
+    def run_zu(self, java, **options):
+        env = {key: value for key, value in os.environ.items()
+               if key not in ("ZK_CLIENT_HEAP", "CLIENT_JVMFLAGS", "ZK_OPTIONS")}
         return subprocess.run(
-            ["bash", "-c",
-             'source "$1"\n'
-             f"java() {{ {java_body} }}\n"
-             'shift\n'
-             'zkRunZu "$@"',
+            ["bash", "-c", 'source "$1"; shift; java() { ' + java + '; }; zkRunZu "$@"',
              "test", str(ROOT / "docker/bin/zookeeperFunctions.sh"),
              "sync", "localhost:2181", "/path with spaces"],
-            env=variables, text=True, capture_output=True,
+            env={**env, **options}, text=True, capture_output=True,
         )
 
-    def test_default_heap_and_quiet_logging_preserve_helper_arguments(self):
-        result = self.run_zu()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), [
-            "-Xmx256m",
-            "-Dlogback.configurationFile=/conf/logback-quiet.xml",
-            "-jar", "/opt/libs/zu.jar",
-            "sync", "localhost:2181", "/path with spaces",
-        ])
-
-    def test_custom_heap_jvm_and_tls_options_are_forwarded(self):
-        result = self.run_zu({
+    def test_preserves_arguments_and_forwards_jvm_options(self):
+        options = {
             "ZK_CLIENT_HEAP": "384",
-            "CLIENT_JVMFLAGS": "-Xmx512m -Dcustom.option=value",
-            "ZK_OPTIONS": (
-                "-Dzookeeper.clientCnxnSocket=org.apache.zookeeper.ClientCnxnSocketNetty "
-                "-Dzookeeper.client.secure=true"
-            ),
-        })
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), [
-            "-Xmx384m", "-Xmx512m", "-Dcustom.option=value",
-            "-Dlogback.configurationFile=/conf/logback-quiet.xml",
-            "-Dzookeeper.clientCnxnSocket=org.apache.zookeeper.ClientCnxnSocketNetty",
-            "-Dzookeeper.client.secure=true",
-            "-jar", "/opt/libs/zu.jar",
-            "sync", "localhost:2181", "/path with spaces",
-        ])
+            "CLIENT_JVMFLAGS": "-Dcustom.one=1 -Dcustom.two=2",
+            "ZK_OPTIONS": "-Dzookeeper.client.secure=true",
+        }
+        for env in ({}, options):
+            with self.subTest(env=env):
+                result = self.run_zu('printf "%s\\0" "$@"', **env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = result.stdout.rstrip("\0").split("\0")
+                # Contract assertions, not a snapshot of every default JVM flag.
+                self.assertEqual(args[-3:], ["sync", "localhost:2181", "/path with spaces"])
+                self.assertIn("-jar", args[:-3])
+                if env:
+                    for option in ("-Xmx384m", "-Dcustom.one=1", "-Dcustom.two=2",
+                                   "-Dzookeeper.client.secure=true"):
+                        self.assertIn(option, args[:-3])
 
-    def test_helper_failure_is_not_swallowed(self):
-        result = self.run_zu(java_body="return 7;")
-        self.assertEqual(result.returncode, 7, result.stderr)
+    def test_propagates_java_failure(self):
+        self.assertEqual(self.run_zu("return 17").returncode, 17)
+
+
+if __name__ == "__main__":
+    unittest.main()

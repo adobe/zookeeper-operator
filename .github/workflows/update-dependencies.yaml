@@ -61,8 +61,11 @@ jobs:
 
             Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
           author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          # Git pathspecs with **/ do not include repository-root files.
           add-paths: |
+            go.mod
             **/go.mod
+            Dockerfile*
             **/Dockerfile*
             docker/zu/build.gradle.kts
             Makefile
