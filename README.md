@@ -605,8 +605,13 @@ Test waits check actual pod replacement/readiness rather than sleeping.
 Per-spec timings and full output are retained as version-specific workflow
 artifacts. Only HTTP 429 image-build failures receive bounded retries.
 
+Small build-script safety tests cover Go-version updates and PR file selection,
+stable ZooKeeper version parsing, and helper JVM argument/exit-code forwarding.
+Run them with `python3 -B -m unittest discover -s scripts -p 'test_*.py'`;
+they require only Python, Bash, and Git (no network or build-tool installation).
+
 The `update-dependencies` workflow runs every Monday at 08:17 UTC and can also
-be started manually. It runs the updater, formatting, license,
+be started manually. It runs the updater, build-script safety tests, formatting, license,
 vet, unit, and API-server integration checks before creating or updating one PR from
 `automation/update-dependencies`. No PR is created when nothing changes;
 merging remains manual.
