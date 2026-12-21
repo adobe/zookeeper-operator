@@ -93,7 +93,7 @@ SETUP_ENVTEST = $(LOCALBIN)/setup-envtest
 # Go tool directives and versions live in tools/go.mod, managed by Dependabot.
 # Refresh managed binaries on every invocation. Use explicit tool paths directly.
 # Disable workspace mode so the installs always use the tool module's graph.
-ENVTEST_K8S_VERSION = 1.34.1
+ENVTEST_K8S_VERSION = 1.35.0
 .PHONY: kustomize controller-gen kind golangci-lint
 ifeq ($(origin KUSTOMIZE),undefined)
 KUSTOMIZE = $(LOCALBIN)/kustomize

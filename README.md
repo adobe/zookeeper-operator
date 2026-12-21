@@ -52,11 +52,10 @@ The operator itself is built with the [Operator framework](https://github.com/op
 - Access to a Kubernetes **1.34 or newer** cluster.
 - Helm **3.8 or newer** for stable OCI chart installation (CI also checks Helm 4).
 
-Live CI targets Kubernetes **1.35** using the kind version pinned in
-`tools/go.mod` and the node image pinned in
-`.github/workflows/e2e.yaml`.
-Newer minors are not tested or guaranteed. Use current security
-patches in production; the pinned CI patches are reproducible test fixtures.
+Live CI targets the oldest Kubernetes minor that [upstream still supports](https://kubernetes.io/releases/),
+including releases in security-only maintenance. See `.github/workflows/e2e.yaml`
+for the exact kind node image. Use current security patches in production; the CI
+pins are reproducible test fixtures.
 Kubernetes versions below 1.34 are no longer supported, and the Helm chart
 rejects them. Keep an earlier operator/chart release for older clusters.
 
@@ -565,11 +564,12 @@ The actionlint and kubeconform images are pinned in Dockerfiles under
 `tools/images/`, also managed by Dependabot; CI builds local aliases from those
 files instead of embedding upstream tags in shell commands.
 
-Run `./update-go-deps.py` to update Go, Helm's action input version, kind node
+Run `./update-deps.py` to update Go, Helm's action input version, kind node
 images, envtest Kubernetes assets, and ZooKeeper.
-It updates kind node-image tags/digests from official kind releases and envtest
-assets within their existing Kubernetes minors; it does not advance the support
-floor or add matrix minors. Node digests are checked against the registry before
+It reads the [upstream Kubernetes release schedule](https://raw.githubusercontent.com/kubernetes/website/main/data/releases/schedule.yaml)
+to select the oldest released minor that has not reached end of life, then pins the latest
+published kind image and envtest assets for that minor. It does not change the
+chart's support floor. Node digests are checked against the registry before
 any pins are written. CI uses the pinned kind command to start each node image
 and load a local test image. Schema validation derives patch versions from the
 same matrix, so it follows node-image updates automatically.
@@ -579,8 +579,8 @@ major.minor fallback stay synchronized; CI and Makefile builds derive their Go
 version from the root `go.mod`.
 Go version downgrades are rejected.
 
-Requires Go, Make, curl, Python 3.9+, authenticated GitHub CLI (`gh auth login`),
-and Docker CLI with Buildx. The script enables automatic Go toolchain downloads
+Requires Go, Make, curl, Python 3.9+, `yq` v4 (Mike Farah), authenticated GitHub CLI
+(`gh auth login`), and Docker CLI with Buildx. The script enables automatic Go toolchain downloads
 with `GOTOOLCHAIN=auto`. All release lookups and pin matches must succeed
 before build configuration is written. The script changes only the Go version
 directive in `go.mod` files, not module/tool requirements or `go.sum` files;

@@ -39,7 +39,7 @@ jobs:
       - name: Update Go, build pins, and ZooKeeper stable
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./update-go-deps.py
+        run: ./update-deps.py
       - name: Validate updates
         env:
           GOTOOLCHAIN: auto
@@ -75,7 +75,7 @@ jobs:
             ### Change log description
 
             - Update Go and synchronize the Dockerfile fallback.
-            - Refresh Helm's action input, kind node-image digests, and envtest assets within existing Kubernetes minors.
+            - Refresh Helm's action input and test on the oldest Kubernetes minor that upstream still supports.
             - Update ZooKeeper to the release Apache lists as stable.
             - Leave Go modules, GitHub Actions, Docker image pins, and other Gradle dependencies to Dependabot.
             - Regenerate code, manifests, and the Helm chart CRD.
@@ -86,14 +86,14 @@ jobs:
 
             ### What the code does
 
-            Runs `./update-go-deps.py` against the default branch. Review the
+            Runs `./update-deps.py` against the default branch. Review the
             generated diff for the exact version changes before merging.
 
             ### How to verify it
 
             The following commands passed in this workflow run:
 
-            - `./update-go-deps.py` (includes `go build -mod=readonly ./...` and `make generate`).
+            - `./update-deps.py` (includes `go build -mod=readonly ./...` and `make generate`).
             - `python3 -B -m unittest discover -s scripts -p 'test_*.py'`.
             - `make check`.
             - `go vet ./...`.

@@ -5,6 +5,7 @@ Dependabot owns Go modules, GitHub Actions references, Docker base images, and
 Gradle dependencies other than ZooKeeper. This script never upgrades Go modules.
 """
 
+from datetime import date, datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -138,57 +139,71 @@ def update_go(pins):
     print(f"Go: {version}", flush=True)
 
 
-def update_kind(pins):
+def oldest_supported_kubernetes():
+    schedule = output("curl", "--fail", "--silent", "--show-error", "--max-time", "30",
+                      "https://raw.githubusercontent.com/kubernetes/website/main/data/releases/schedule.yaml")
+    entries = json.loads(subprocess.check_output(
+        ["yq", "-o=json", ".schedules", "-"], input=schedule, text=True))
+    if not isinstance(entries, list):
+        raise ValueError("Missing upstream Kubernetes release schedule")
+
+    today = datetime.now(timezone.utc).date()
+    supported = []
+    for entry in entries:
+        minor = entry.get("release") if isinstance(entry, dict) else None
+        if not isinstance(minor, str) or not re.fullmatch(r"[0-9]+\.[0-9]+", minor):
+            raise ValueError("Invalid upstream Kubernetes release schedule entry")
+        released = date.fromisoformat(str(entry.get("releaseDate")))
+        eol = date.fromisoformat(str(entry.get("endOfLifeDate")))
+        if released >= eol:
+            raise ValueError(f"Invalid Kubernetes {minor} release and end-of-life dates")
+        if released <= today < eol:
+            supported.append(minor)
+    if not supported:
+        raise ValueError("No supported upstream Kubernetes release found")
+    return min(supported, key=version_tuple)
+
+
+def update_kind(pins, minor):
     images = []
     for release in releases("kubernetes-sigs/kind"):
         images.extend(re.findall(
-            r"kindest/node:v([0-9]+\.[0-9]+\.[0-9]+)@(sha256:[0-9a-f]{64})",
+            rf"kindest/node:v({re.escape(minor)}\.[0-9]+)@(sha256:[0-9a-f]{{64}})",
             release.get("body") or ""))
+    if not images:
+        raise ValueError(f"No published kind node image for Kubernetes {minor}")
+    version, digest = max(images, key=lambda item: version_tuple(item[0]))
+    if image_digest(f"kindest/node:v{version}") != digest:
+        raise ValueError(f"kind node digest does not match the published release: v{version}")
 
-    verified = {}
+    pattern = r"(kindest/node:v)([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}"
     matched = 0
     for filename in github_yaml_files():
-        current_versions = re.findall(
-            r"kindest/node:v([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}",
-            Path(filename).read_text())
-        if not current_versions:
+        current = [pin for _, pin in re.findall(pattern, Path(filename).read_text())]
+        if not current:
             continue
-        for current in dict.fromkeys(current_versions):
-            minor = ".".join(current.split(".")[:2])
-            candidates = [(version, digest) for version, digest in images
-                          if version.startswith(minor + ".")
-                          and version_tuple(version) >= version_tuple(current)]
-            if not candidates:
-                raise ValueError(
-                    f"No published kind node image for Kubernetes {minor} at least {current}"
-                )
-            version, digest = max(candidates, key=lambda item: version_tuple(item[0]))
-            if version not in verified:
-                if image_digest(f"kindest/node:v{version}") != digest:
-                    raise ValueError(
-                        f"kind node digest does not match the published release: v{version}"
-                    )
-                verified[version] = digest
-                print(f"kind Kubernetes {minor}: v{version}@{digest}", flush=True)
-            occurrences = sum(1 for item in current_versions if item == current)
-            pins.update(
-                filename,
-                rf"(kindest/node:v){re.escape(current)}@sha256:[0-9a-f]{{64}}",
-                f"{version}@{digest}",
-                expected=occurrences,
-            )
-            matched += occurrences
+        newest = max(current, key=version_tuple)
+        if version_tuple(version) < version_tuple(newest):
+            raise ValueError(f"Refusing to downgrade kind node in {filename} from {newest} to {version}")
+        pins.update(filename, pattern, f"{version}@{digest}", expected=len(current))
+        matched += len(current)
     if not matched:
         raise ValueError("Expected at least one kindest/node image pin in .github")
+    pins.update(
+        ".github/workflows/e2e.yaml",
+        r'^([ \t]*- kubernetes: ")[0-9]+\.[0-9]+(?="$\n'
+        rf'[ \t]+node_image: kindest/node:v{re.escape(version)}@{digest}$)',
+        minor,
+    )
+    print(f"kind Kubernetes {minor}: v{version}@{digest}", flush=True)
 
 
-def update_envtest(pins):
+def update_envtest(pins, minor):
     current = re.findall(r"^ENVTEST_K8S_VERSION = ([0-9]+\.[0-9]+\.[0-9]+)$",
                          Path("Makefile").read_text(), re.MULTILINE)
     if len(current) != 1:
         raise ValueError("Expected one ENVTEST_K8S_VERSION pin in Makefile")
     current = current[0]
-    minor = ".".join(current.split(".")[:2])
     candidates = []
     for release in releases("kubernetes-sigs/controller-tools"):
         match = re.fullmatch(r"envtest-v([0-9]+\.[0-9]+\.[0-9]+)", release.get("tag_name", ""))
@@ -245,15 +260,16 @@ def update_zookeeper(pins):
 
 def main():
     os.chdir(ROOT)
-    for command in ("go", "gh", "docker", "make", "curl"):
+    for command in ("go", "gh", "docker", "make", "curl", "yq"):
         if shutil.which(command) is None:
             raise ValueError(f"Required command not found: {command}")
     os.environ["GOTOOLCHAIN"] = "auto"
 
     pins = BuildPins()
     update_go(pins)
-    update_kind(pins)
-    update_envtest(pins)
+    minor = oldest_supported_kubernetes()
+    update_kind(pins, minor)
+    update_envtest(pins, minor)
     update_helm(pins)
     update_zookeeper(pins)
     pins.write()

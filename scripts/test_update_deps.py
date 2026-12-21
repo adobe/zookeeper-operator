@@ -56,13 +56,30 @@ FIXTURES = {
     ".worktrees/ignored/go.mod": "module example.org/ignored\n\ngo 1.25.0\n",
     "vendor/ignored/go.mod": "module example.org/vendor\n\ngo 1.25.0\n",
     ".github/workflows/e2e.yaml": (
-        'kubernetes: "1.34"\n'
-        "node_image: kindest/node:v1.34.1@sha256:" + "0" * 64 + "\n"
+        '- kubernetes: "1.34"\n'
+        "  node_image: kindest/node:v1.34.1@sha256:" + "0" * 64 + "\n"
     ),
     ".github/workflows/kind-smoke.yaml": (
         "image: kindest/node:v1.34.1@sha256:" + "0" * 64 + "\n"
     ),
 }
+
+KUBERNETES_RELEASES = """\
+schedules:
+- release: "1.37"
+  releaseDate: "2998-08-26"
+  endOfLifeDate: "2999-06-28"
+- release: "1.36"
+  releaseDate: "2000-04-22"
+  endOfLifeDate: "2999-06-28"
+- release: "1.35"
+  releaseDate: "2000-03-22"
+  maintenanceModeStartDate: "2000-08-28"
+  endOfLifeDate: "2999-02-28"
+- release: "1.34"
+  releaseDate: "1999-08-27"
+  endOfLifeDate: "2000-10-27"
+"""
 
 ZOOKEEPER_BINARY_LINK = '<a href="apache-zookeeper-3.10.2-bin.tar.gz">Binary</a>\n'
 ZOOKEEPER_STABLE_INDEX = ZOOKEEPER_BINARY_LINK + (
@@ -104,22 +121,30 @@ if os.environ.get("FAIL_TOOL") == tool:
 if tool == "curl":
     if args[-1] == "https://go.dev/VERSION?m=text":
         print(os.environ.get("GO_RELEASE", "go1.99.2\\ntime 2099-01-01T00:00:00Z"))
+    elif args[-1] == "https://raw.githubusercontent.com/kubernetes/website/main/data/releases/schedule.yaml":
+        print(os.environ["KUBERNETES_RELEASES"])
     elif args[-1] == "https://dlcdn.apache.org/zookeeper/stable/":
         print(os.environ["ZOOKEEPER_STABLE_INDEX"])
     else:
         sys.exit("unexpected release lookup")
 elif tool == "gh":
     if args[-1] == "repos/kubernetes-sigs/kind/releases?per_page=100":
-        minors = ("1.35",) if os.environ.get("NO_NODE_IMAGE") else ("1.34", "1.35")
-        body = "\\n".join(f"kindest/node:v{minor}.9@sha256:" + "b" * 64 for minor in minors)
+        versions = ("1.34.9", "1.36.9") if os.environ.get("NO_NODE_IMAGE") else (
+            "1.34.9", "1.35.9", "1.35.10", "1.36.9",
+        )
+        body = "\\n".join(f"kindest/node:v{version}@sha256:" + "b" * 64 for version in versions)
         print(json.dumps([[{"tag_name": "v0.99.0", "body": body}]]))
         sys.exit(0)
     if args[-1] == "repos/kubernetes-sigs/controller-tools/releases?per_page=100":
-        assets = [] if os.environ.get("NO_ENVTEST_ASSETS") else [
-            {"name": f"envtest-v1.34.9-{platform}.tar.gz"}
-            for platform in ("linux-amd64", "darwin-arm64")
-        ]
-        print(json.dumps([[{"tag_name": "envtest-v1.34.9", "assets": assets}]]))
+        releases = []
+        for version in ("1.34.9", "1.35.2", "1.35.10", "1.36.9"):
+            platforms = ("linux-amd64", "darwin-arm64")
+            if version == "1.35.10" or (version == "1.35.2" and os.environ.get("NO_ENVTEST_ASSETS")):
+                platforms = ("linux-amd64",)
+            releases.append({"tag_name": f"envtest-v{version}", "assets": [
+                {"name": f"envtest-v{version}-{platform}.tar.gz"} for platform in platforms
+            ]})
+        print(json.dumps([releases]))
         sys.exit(0)
     repo = args[-1].removeprefix("repos/").removesuffix("/releases/latest")
     versions = {
@@ -130,7 +155,7 @@ elif tool == "gh":
 elif tool == "docker":
     if args[:3] != ["buildx", "imagetools", "inspect"]:
         sys.exit("unexpected Docker invocation")
-    if args[-1] not in ("kindest/node:v1.34.9", "kindest/node:v1.35.9"):
+    if args[-1] != "kindest/node:v1.35.10":
         sys.exit("wrong image tag")
     print(os.environ.get("IMAGE_DIGEST", "sha256:" + "b" * 64))
 else:
@@ -147,7 +172,7 @@ class UpdateDepsTest(unittest.TestCase):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text)
-        shutil.copy2(ROOT / "update-go-deps.py", self.root / "update-go-deps.py")
+        shutil.copy2(ROOT / "update-deps.py", self.root / "update-deps.py")
         (self.root / "scripts").mkdir()
         shutil.copy2(ROOT / "scripts/zookeeper-version.sh", self.root / "scripts")
         self.bin = self.root / "bin"
@@ -159,9 +184,10 @@ class UpdateDepsTest(unittest.TestCase):
 
     def run_updater(self, cwd=None, **env):
         return subprocess.run(
-            [sys.executable, str(self.root / "update-go-deps.py")],
+            [sys.executable, str(self.root / "update-deps.py")],
             cwd=cwd or self.root,
             env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
+                 "KUBERNETES_RELEASES": KUBERNETES_RELEASES,
                  "ZOOKEEPER_STABLE_INDEX": ZOOKEEPER_STABLE_INDEX, **env},
             text=True,
             capture_output=True,
@@ -186,13 +212,13 @@ class UpdateDepsTest(unittest.TestCase):
             ".github/actions/helm-check/action.yml",
         ):
             self.assertIn("version: v4.99.0", after[name])
-        self.assertIn("ENVTEST_K8S_VERSION = 1.34.9", after["Makefile"])
+        self.assertIn("ENVTEST_K8S_VERSION = 1.35.2", after["Makefile"])
         workflow = after[".github/workflows/e2e.yaml"]
-        self.assertIn('kubernetes: "1.34"', workflow)
-        self.assertIn("kindest/node:v1.34.9@sha256:" + "b" * 64, workflow)
-        self.assertNotIn("1.35", workflow)
+        self.assertIn('kubernetes: "1.35"', workflow)
+        self.assertIn("kindest/node:v1.35.10@sha256:" + "b" * 64, workflow)
+        self.assertNotIn("1.34", workflow)
         self.assertIn(
-            "kindest/node:v1.34.9@sha256:" + "b" * 64,
+            "kindest/node:v1.35.10@sha256:" + "b" * 64,
             after[".github/workflows/kind-smoke.yaml"],
         )
         result = self.run_updater()
@@ -244,6 +270,9 @@ class UpdateDepsTest(unittest.TestCase):
             {"GO_RELEASE": ""},
             {"GO_RELEASE": "go1.99rc1"},
             {"GO_RELEASE": "go1.99"},
+            {"KUBERNETES_RELEASES": "other: []"},
+            {"KUBERNETES_RELEASES": KUBERNETES_RELEASES.replace("endOfLifeDate:", "invalid:")},
+            {"KUBERNETES_RELEASES": KUBERNETES_RELEASES.split('- release: "1.36"')[0]},
             {"NO_NODE_IMAGE": "1"},
             {"NO_ENVTEST_ASSETS": "1"},
         ):
@@ -253,6 +282,21 @@ class UpdateDepsTest(unittest.TestCase):
                 result = self.run_updater(**env)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(before, self.snapshot())
+
+    def test_kubernetes_test_pins_are_not_downgraded(self):
+        for name, old, error in (
+            (".github/workflows/e2e.yaml", "1.34.1", "Refusing to downgrade kind node"),
+            ("Makefile", "1.34.1", "No published envtest assets"),
+        ):
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_text(FIXTURES[name].replace(old, "1.36.1"))
+                before = self.snapshot()
+                result = self.run_updater()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertEqual(before, self.snapshot())
+                path.write_text(FIXTURES[name])
 
     def test_go_version_is_not_downgraded(self):
         original = self.snapshot()
@@ -274,6 +318,7 @@ class UpdateDepsTest(unittest.TestCase):
             ("go.mod", "\ngo ", "\nnot-go "),
             ("tools/go.mod", "\ngo ", "\nnot-go "),
             ("Makefile", "ENVTEST_K8S_VERSION", "OTHER_VERSION"),
+            (".github/workflows/e2e.yaml", "kindest/node:", "bad/node:"),
             (".github/workflows/release.yml", "version: v4.0.0", "version: latest"),
         ):
             with self.subTest(name=name):

@@ -10,9 +10,9 @@ This chart bootstraps a [Zookeeper Operator](https://github.com/pravega/zookeepe
   - Kubernetes **1.34 or newer**; the chart rejects older versions.
   - Helm **3.8 or newer** for stable OCI support. CI also checks Helm 4.
 
-Live CI targets Kubernetes **1.34** only, the minimum supported minor, with the
-kind tool and node image pinned in the Makefile and e2e workflow. Later minors
-are not tested or guaranteed. Use current security patches in production.
+Live CI targets the oldest Kubernetes minor that [upstream still supports](https://kubernetes.io/releases/),
+including releases in security-only maintenance. See the e2e workflow for the
+exact kind node image. Use current security patches in production.
 For clusters older than 1.34, retain an earlier operator/chart release.
 
 ## Installing the Chart
