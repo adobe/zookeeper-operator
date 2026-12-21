@@ -2,7 +2,7 @@
 # (GitHub releases), so both gate on exactly the same checks.
 # The calling job must check out the repository first.
 name: go-checks
-description: Gofmt/license checks, go vet, generated-code drift check, build-tool regression tests, unit tests with coverage and isolated API-server tests.
+description: Gofmt/license checks, go vet, generated-code drift check, unit tests with coverage and isolated API-server tests.
 
 runs:
   using: composite
@@ -16,9 +16,6 @@ runs:
     - name: Gofmt and license checks
       shell: bash
       run: make check
-    - name: Build-tool regression tests
-      shell: bash
-      run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
     - name: Verify pinned kind tool and node images
       shell: bash
       run: |

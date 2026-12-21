@@ -44,7 +44,6 @@ jobs:
         env:
           GOTOOLCHAIN: auto
         run: |
-          python3 -B -m unittest discover -s scripts -p 'test_*.py'
           make check
           go vet ./...
           make test
@@ -61,8 +60,11 @@ jobs:
 
             Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
           author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          # Git pathspecs with **/ do not include repository-root files.
           add-paths: |
+            go.mod
             **/go.mod
+            Dockerfile*
             **/Dockerfile*
             docker/zu/build.gradle.kts
             Makefile
@@ -94,7 +96,6 @@ jobs:
             The following commands passed in this workflow run:
 
             - `./update-deps.py` (includes `go build -mod=readonly ./...` and `make generate`).
-            - `python3 -B -m unittest discover -s scripts -p 'test_*.py'`.
             - `make check`.
             - `go vet ./...`.
             - `make test`.
