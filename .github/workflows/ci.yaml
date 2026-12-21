@@ -46,17 +46,31 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            go.sum
+            tools/go.mod
+            tools/go.sum
+      - name: Install golangci-lint
+        run: make golangci-lint
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
-          # The existing code base still carries legacy findings; only report
-          # issues introduced by the change under review.
-          only-new-issues: true
+        env:
+          BASE_REV: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if bin/golangci-lint config path >/dev/null 2>&1; then
+            bin/golangci-lint config verify
+          fi
+          # Manual runs and pushes without an available base use the full lint scan.
+          if [ -n "$BASE_REV" ] && git cat-file -e "${BASE_REV}^{commit}" 2>/dev/null; then
+            bin/golangci-lint run --new-from-rev="$BASE_REV"
+          else
+            bin/golangci-lint run
+          fi
 
   helm:
     name: helm chart
@@ -72,10 +86,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
       - name: Install pinned Kustomize
-        run: |
-          version="$(sed -n 's/^KUSTOMIZE_VERSION ?= //p' Makefile)"
-          GOBIN="${PWD}/bin" go install "sigs.k8s.io/kustomize/kustomize/v5@${version}"
+        run: make kustomize
       - name: Manifest contracts
         run: go test -tags=manifests ./test/manifests -count=1
       - name: Check values schema json
@@ -86,6 +101,8 @@ jobs:
           fail-on-diff: true
       - name: helm lint
         run: helm lint --strict charts/zookeeper-operator
+      - name: Build pinned kubeconform image
+        run: docker build -t kubeconform:local tools/images/kubeconform
       - name: Validate rendered manifests with kubeconform
         run: |
           # kubeconform has no built-in CustomResourceDefinition schema.
@@ -94,7 +111,7 @@ jobs:
           test -n "$versions"
           for version in $versions; do
             helm template zookeeper-operator charts/zookeeper-operator --kube-version "$version" \
-              | docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
+              | docker run --rm -i kubeconform:local \
                   -kubernetes-version "$version" -strict -summary -skip CustomResourceDefinition
           done
 

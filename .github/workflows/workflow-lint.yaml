@@ -7,11 +7,13 @@ on:
   pull_request:
     paths:
       - '.github/**'
+      - 'tools/images/actionlint/**'
   push:
     branches:
       - master
     paths:
       - '.github/**'
+      - 'tools/images/actionlint/**'
   workflow_dispatch:
 
 permissions:
@@ -29,11 +31,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Build pinned actionlint image
+        run: docker build -t actionlint:local tools/images/actionlint
       - name: actionlint
         run: |
           echo "::add-matcher::.github/actionlint-matcher.json"
           docker run --rm -v "${PWD}:/repo" --workdir /repo \
-            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
+            actionlint:local \
             -color
 
   zizmor:

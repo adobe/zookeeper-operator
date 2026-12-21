@@ -91,22 +91,19 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
       - name: Install kind
         run: |
-          version="$(awk '/^KIND_VERSION[[:space:]]*\?=/{print $3}' Makefile)"
-          GOBIN="${PWD}/bin" go install "sigs.k8s.io/kind@${version}"
+          make kind
           echo "KUBECONFIG=${RUNNER_TEMP}/${KIND_CLUSTER_NAME}.kubeconfig" >> "$GITHUB_ENV"
       - name: Create kind cluster
         env:
           NODE_IMAGE: ${{ matrix.node_image }}
         run: bin/kind create cluster --name "$KIND_CLUSTER_NAME" --image "$NODE_IMAGE" --kubeconfig "$KUBECONFIG" --wait 120s
-      # Pre-install kustomize into ./bin with the Makefile's version instead of
-      # the install script, which trips GitHub's unauthenticated API rate limit.
-      # Its compiler requirement can be newer than the operator's Go version.
       - name: Install kustomize
-        run: |
-          version="$(sed -n 's/^KUSTOMIZE_VERSION ?= //p' Makefile)"
-          GOTOOLCHAIN=auto GOBIN="${PWD}/bin" go install "sigs.k8s.io/kustomize/kustomize/v5@${version}"
+        run: make kustomize
       - uses: actions/download-artifact@v8
         with:
           name: e2e-images

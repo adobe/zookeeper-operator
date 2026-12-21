@@ -32,11 +32,14 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
       - uses: docker/setup-buildx-action@v4
-      - name: Update Go and dependencies
+      - name: Update Go toolchain and unmanaged build pins
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./update-go-deps.sh
+        run: ./update-go-deps.py
       - name: Validate updates
         env:
           GOTOOLCHAIN: auto
@@ -52,15 +55,14 @@ jobs:
           token: ${{ secrets.PAT }}
           base: ${{ github.event.repository.default_branch }}
           branch: automation/update-dependencies
-          title: 'chore(deps): refresh Go and dependencies'
+          title: 'chore(deps): refresh Go toolchain and build pins'
           commit-message: |
-            chore(deps): refresh Go and dependencies
+            chore(deps): refresh Go toolchain and build pins
 
             Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
           author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
           add-paths: |
             go.mod
-            go.sum
             Dockerfile
             Makefile
             .github/workflows
@@ -71,23 +73,24 @@ jobs:
             ### Change log description
 
             - Update Go and synchronize the Dockerfile fallback.
-            - Refresh Go modules, build-tool pins, kind node-image digests, and envtest assets within existing Kubernetes minors.
+            - Refresh Helm's action input, kind node-image digests, and envtest assets within existing Kubernetes minors.
+            - Leave Go modules, GitHub Actions, literal Docker image pins, and Gradle dependencies to Dependabot.
             - Regenerate code, manifests, and the Helm chart CRD.
 
             ### Purpose of the change
 
-            Keep dependencies current through the weekly dependency updater.
+            Keep toolchain and build pins not managed by Dependabot current.
 
             ### What the code does
 
-            Runs `./update-go-deps.sh` against the default branch. Review the
+            Runs `./update-go-deps.py` against the default branch. Review the
             generated diff for the exact version changes before merging.
 
             ### How to verify it
 
             The following commands passed in this workflow run:
 
-            - `./update-go-deps.sh` (includes `go build ./...` and `make manifests generate`).
+            - `./update-go-deps.py` (includes `go build -mod=readonly ./...` and `make generate`).
             - `python3 -B -m unittest discover -s scripts -p 'test_*.py'`.
             - `make check`.
             - `go vet ./...`.

@@ -10,22 +10,44 @@ runs:
     - uses: actions/setup-go@v7
       with:
         go-version-file: go.mod
+        cache-dependency-path: |
+          go.sum
+          tools/go.sum
     - name: Gofmt and license checks
       shell: bash
       run: make check
     - name: Build-tool regression tests
       shell: bash
       run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
+    - name: Verify pinned kind tool and node images
+      shell: bash
+      run: |
+        make kind
+        bin/kind version
+        node_images="$(sed -n 's/^[[:space:]]*node_image:[[:space:]]*//p' .github/workflows/e2e.yaml)"
+        test -n "$node_images"
+        cluster=zookeeper-kind-check
+        kubeconfig="${RUNNER_TEMP}/${cluster}.kubeconfig"
+        smoke_image="${cluster}:local"
+        docker build --tag "$smoke_image" - <<'DOCKERFILE'
+        FROM scratch
+        COPY <<EOF /kind-smoke
+        smoke
+        EOF
+        DOCKERFILE
+        while IFS= read -r node_image; do
+          (
+            trap 'bin/kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig"' EXIT
+            bin/kind create cluster --name "$cluster" --image "$node_image" --kubeconfig "$kubeconfig" --wait 120s
+            bin/kind load docker-image --name "$cluster" "$smoke_image"
+          )
+        done <<< "$node_images"
     - name: go vet
       shell: bash
       run: go vet ./...
     - name: Regenerate code, CRDs and the Helm chart CRD
       shell: bash
-      run: |
-        mkdir -p bin
-        version="$(awk '/^KUSTOMIZE_VERSION[[:space:]]*\?=/{print $3}' Makefile)"
-        GOBIN="$PWD/bin" go install "sigs.k8s.io/kustomize/kustomize/v5@${version}"
-        make controller-gen generate
+      run: make generate
     - name: Fail on generated file drift
       shell: bash
       run: |

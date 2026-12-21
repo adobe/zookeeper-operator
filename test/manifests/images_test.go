@@ -49,17 +49,20 @@ func TestMakeDeployUsesImageOverride(t *testing.T) {
 	writeFixture(t, filepath.Join(tools, "controller-gen"),
 		[]byte("#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'Version: v0.99.0'; fi\n"), 0700)
 	writeFixture(t, filepath.Join(tools, "kubectl"), []byte("#!/bin/sh\ncat > \"$MANIFEST_OUTPUT\"\n"), 0700)
-	// The installer is piped into bash, so return a failing script without network access.
-	writeFixture(t, filepath.Join(tools, "curl"),
-		[]byte("#!/bin/sh\necho 'echo unexpected Kustomize download >&2; exit 1'\n"), 0700)
+	// Explicit tool paths must work without installing tools from the network.
+	writeFixture(t, filepath.Join(tools, "go"), []byte(`#!/bin/sh
+case "$*" in
+  "env GOBIN"|"env GOPATH") exit 0 ;;
+  *) echo "unexpected Go invocation: $*" >&2; exit 1 ;;
+esac
+`), 0700)
 	kustomize, err := filepath.Abs("../../bin/kustomize")
 	if err != nil {
 		t.Fatal(err)
 	}
 	outputPath := filepath.Join(root, "rendered.yaml")
 	command := exec.Command("make", "deploy", "IMG=example/operator:test", "VERSION=regression",
-		"KUSTOMIZE="+kustomize, "CONTROLLER_GEN="+filepath.Join(tools, "controller-gen"),
-		"CONTROLLER_TOOLS_VERSION=v0.99.0")
+		"KUSTOMIZE="+kustomize, "CONTROLLER_GEN="+filepath.Join(tools, "controller-gen"))
 	command.Dir = root
 	command.Env = append(os.Environ(), "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"MANIFEST_OUTPUT="+outputPath)

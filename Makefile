@@ -89,26 +89,35 @@ LOCALBIN ?= $(shell pwd)/bin
 $(LOCALBIN):
 	mkdir -p $(LOCALBIN)
 ## Tool Binaries
-KUSTOMIZE ?= $(LOCALBIN)/kustomize
-CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
 SETUP_ENVTEST = $(LOCALBIN)/setup-envtest
-## Tool Versions
-# Upgraded to modern stable versions
-KUSTOMIZE_VERSION ?= v5.8.3
-CONTROLLER_TOOLS_VERSION ?= v0.23.0
-KIND_VERSION ?= v0.33.0
-ENVTEST_TOOL_VERSION = v0.25.3
+# Go tool directives and versions live in tools/go.mod, managed by Dependabot.
+# Refresh managed binaries on every invocation. Use explicit tool paths directly.
+# Disable workspace mode so the installs always use the tool module's graph.
 ENVTEST_K8S_VERSION = 1.34.1
-KUSTOMIZE_INSTALL_SCRIPT ?= "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh"
-.PHONY: kustomize
-kustomize: $(KUSTOMIZE) ## Download kustomize locally if necessary.
-$(KUSTOMIZE): $(LOCALBIN)
-	test -s "$(KUSTOMIZE)" || { curl -s $(KUSTOMIZE_INSTALL_SCRIPT) | bash -s -- $(subst v,,$(KUSTOMIZE_VERSION)) $(LOCALBIN); }
-.PHONY: controller-gen
-controller-gen: $(LOCALBIN) ## Install controller-gen locally at the configured version.
-	test -x "$(CONTROLLER_GEN)" && \
-		test "$$("$(CONTROLLER_GEN)" --version)" = "Version: $(CONTROLLER_TOOLS_VERSION)" || \
-		GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-tools/cmd/controller-gen@$(CONTROLLER_TOOLS_VERSION)
+.PHONY: kustomize controller-gen kind golangci-lint
+ifeq ($(origin KUSTOMIZE),undefined)
+KUSTOMIZE = $(LOCALBIN)/kustomize
+kustomize: $(LOCALBIN)
+	GOWORK=off GOTOOLCHAIN=auto GOBIN=$(abspath $(LOCALBIN)) go -C tools install -mod=readonly sigs.k8s.io/kustomize/kustomize/v5
+else
+kustomize:
+	@test -f "$(KUSTOMIZE)" && test -x "$(KUSTOMIZE)" || { echo "KUSTOMIZE is not executable: $(KUSTOMIZE)" >&2; exit 1; }
+endif
+
+ifeq ($(origin CONTROLLER_GEN),undefined)
+CONTROLLER_GEN = $(LOCALBIN)/controller-gen
+controller-gen: $(LOCALBIN)
+	GOWORK=off GOTOOLCHAIN=auto GOBIN=$(abspath $(LOCALBIN)) go -C tools install -mod=readonly sigs.k8s.io/controller-tools/cmd/controller-gen
+else
+controller-gen:
+	@test -f "$(CONTROLLER_GEN)" && test -x "$(CONTROLLER_GEN)" || { echo "CONTROLLER_GEN is not executable: $(CONTROLLER_GEN)" >&2; exit 1; }
+endif
+
+kind: $(LOCALBIN)
+	GOWORK=off GOTOOLCHAIN=auto GOBIN=$(abspath $(LOCALBIN)) go -C tools install -mod=readonly sigs.k8s.io/kind
+
+golangci-lint: $(LOCALBIN)
+	GOWORK=off GOTOOLCHAIN=auto GOBIN=$(abspath $(LOCALBIN)) go -C tools install -mod=readonly github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
 all: generate check build
 
@@ -178,7 +187,7 @@ test:
 
 .PHONY: setup-envtest test-envtest
 setup-envtest: $(LOCALBIN)
-	GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-runtime/tools/setup-envtest@$(ENVTEST_TOOL_VERSION)
+	GOWORK=off GOTOOLCHAIN=auto GOBIN=$(abspath $(LOCALBIN)) go -C tools install -mod=readonly sigs.k8s.io/controller-runtime/tools/setup-envtest
 
 test-envtest: setup-envtest
 	@assets="$$("$(SETUP_ENVTEST)" use "$(ENVTEST_K8S_VERSION)" --bin-dir "$(LOCALBIN)/k8s" -p path)" && \
