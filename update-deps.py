@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update pins not managed by Dependabot; validate and regenerate.
+"""Update pins not managed by Dependabot and regenerate affected files.
 
 Dependabot owns Go modules, GitHub Actions references, Docker base images, and
 Gradle dependencies other than ZooKeeper. This script never upgrades Go modules.
@@ -274,8 +274,7 @@ def main():
     update_zookeeper(pins)
     pins.write()
 
-    # Validate the existing module graph without modifying Dependabot's files.
-    run("go", "build", "-mod=readonly", "./...")
+    # Include generated changes in the PR; leave builds and tests to PR checks.
     run("make", "generate")
     print("Go toolchain and build pins update completed!", flush=True)
 
