@@ -257,9 +257,9 @@ spec:
 ```
 
 The default image is
-`ghcr.io/adobe/zookeeper-operator/zookeeper:3.9.6-0.2.15-adobe-20260924`.
-It contains ZooKeeper 3.9.6 and Logback 1.3.15 with the built-in JSON encoder.
-Existing clusters keep their explicitly stored image tags. The previous default,
+`ghcr.io/adobe/zookeeper-operator/zookeeper:3.9.7-0.2.15-adobe-20261228`.
+It contains ZooKeeper 3.9.7 and Logback 1.3.15 with the built-in JSON encoder.
+Existing clusters keep their explicitly stored image tags. An older default,
 `3.8.4-0.2.15-adobe-20250923`, cannot apply logging changes; upgrade it before
 changing `spec.logging`. The operator rejects customized logging for that image
 without rolling its pods. Other older or custom images must support copying the
