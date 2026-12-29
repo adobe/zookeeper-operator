@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/xml"
 	"fmt"
+	"math"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
@@ -32,6 +33,41 @@ import (
 )
 
 var _ = Describe("Generators Spec", func() {
+
+	Context("Startup probe", func() {
+		startupProbe := func(liveness *v1beta1.Probe) *v1.Probe {
+			z := &v1beta1.ZookeeperCluster{}
+			z.Spec.Probes = &v1beta1.Probes{LivenessProbe: liveness}
+			z.WithDefaults()
+			return zk.MakeStatefulSet(z).Spec.Template.Spec.Containers[0].StartupProbe
+		}
+
+		It("should give a default cluster 300s to start", func() {
+			Ω(startupProbe(nil)).To(Equal(&v1.Probe{
+				PeriodSeconds:    5,
+				TimeoutSeconds:   10,
+				FailureThreshold: 60,
+				ProbeHandler:     v1.ProbeHandler{Exec: &v1.ExecAction{Command: []string{"zookeeperLive.sh"}}},
+			}))
+		})
+
+		It("should keep a longer time that the liveness probe allowed", func() {
+			// 600 + 3 * 10 = 630s
+			probe := startupProbe(&v1beta1.Probe{InitialDelaySeconds: 600, PeriodSeconds: 10, FailureThreshold: 3})
+			Ω(probe.FailureThreshold).To(BeEquivalentTo(126))
+		})
+
+		It("should use the Kubernetes defaults for unset liveness fields, and round up", func() {
+			// 301 + 3 * 10 = 331s
+			probe := startupProbe(&v1beta1.Probe{InitialDelaySeconds: 301})
+			Ω(probe.FailureThreshold).To(BeEquivalentTo(67))
+		})
+
+		It("should not overflow", func() {
+			probe := startupProbe(&v1beta1.Probe{PeriodSeconds: math.MaxInt32, FailureThreshold: math.MaxInt32})
+			Ω(probe.FailureThreshold).To(BeEquivalentTo(math.MaxInt32))
+		})
+	})
 
 	Context("Logging configuration", func() {
 		const hashAnnotation = "zookeeper.pravega.io/logback-hash"

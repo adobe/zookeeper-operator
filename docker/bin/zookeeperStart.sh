@@ -95,9 +95,13 @@ fi
 set -e
 
 # Determine if there is an ensemble available to join by checking the service domain
+# The answer only matters to a node that still has to write its configuration or register.
+# The headless service has no address while no pod is ready, so a node that has its
+# configuration on disk would wait for nothing.
 set +e
-getent hosts $DOMAIN  # This only performs a dns lookup
-if [[ $? -eq 0 ]]; then
+if [[ "$ONDISK_MYID_CONFIG" == true && "$ONDISK_DYN_CONFIG" == true ]]; then
+  ACTIVE_ENSEMBLE=unknown
+elif getent hosts $DOMAIN; then  # This only performs a dns lookup
   ACTIVE_ENSEMBLE=true
 else 
   # If dns lookup of the headless service domain fails, then there is no
