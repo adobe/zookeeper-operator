@@ -21,6 +21,12 @@
   The bundled roles already include these permissions. A Ready operator Pod
   does not prove that the operator can write these resources.
 
+## Before upgrading to a release that adds the startup probe
+
+The upgrade adds a startup probe to the Pod template of each existing cluster, so
+each cluster does one rolling restart. A single-node cluster is unavailable while
+its Pod restarts.
+
 ## Upgrade the operator
 
 zookeeperoperator can be upgraded to a version **[VERSION]** via helm using the following command

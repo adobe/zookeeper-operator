@@ -11,8 +11,10 @@
 package zk
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -43,6 +45,33 @@ func headlessSvcName(z *v1beta1.ZookeeperCluster) string {
 }
 
 var zkDataVolume = "data"
+
+const (
+	startupProbePeriodSeconds = 5
+	// minStartupSeconds covers a slow first start: the wait for the Envoy sidecar
+	// (30s), the DNS wait of zookeeperStart.sh (42s), the registration of a new
+	// member and loading the database.
+	minStartupSeconds = 300
+)
+
+// makeStartupProbe holds back the liveness and readiness probes until ZooKeeper
+// answers. A cluster that gave the liveness probe more time than
+// minStartupSeconds keeps that time.
+func makeStartupProbe(liveness *v1beta1.Probe) *v1.Probe {
+	// Kubernetes reads a zero period as 10s and a zero threshold as 3.
+	livenessSeconds := int(liveness.InitialDelaySeconds) +
+		int(cmp.Or(liveness.PeriodSeconds, 10))*int(cmp.Or(liveness.FailureThreshold, 3))
+	seconds := max(minStartupSeconds, livenessSeconds)
+	return &v1.Probe{
+		PeriodSeconds:    startupProbePeriodSeconds,
+		TimeoutSeconds:   liveness.TimeoutSeconds,
+		FailureThreshold: int32(min(math.MaxInt32, (seconds+startupProbePeriodSeconds-1)/startupProbePeriodSeconds)),
+
+		ProbeHandler: v1.ProbeHandler{
+			Exec: &v1.ExecAction{Command: []string{"zookeeperLive.sh"}},
+		},
+	}
+}
 
 // MakeStatefulSet return a zookeeper stateful set from the zk spec
 func MakeStatefulSet(z *v1beta1.ZookeeperCluster) *appsv1.StatefulSet {
@@ -145,6 +174,7 @@ func makeZkPodSpec(z *v1beta1.ZookeeperCluster, volumes []v1.Volume) v1.PodSpec 
 			},
 		},
 		ImagePullPolicy: z.Spec.Image.PullPolicy,
+		StartupProbe:    makeStartupProbe(z.Spec.Probes.LivenessProbe),
 		ReadinessProbe: &v1.Probe{
 			InitialDelaySeconds: z.Spec.Probes.ReadinessProbe.InitialDelaySeconds,
 			PeriodSeconds:       z.Spec.Probes.ReadinessProbe.PeriodSeconds,

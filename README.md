@@ -226,6 +226,16 @@ spec:
           memory: 256Mi
 ```
 
+### ZooKeeper startup probe
+
+The operator adds a startup probe to the ZooKeeper container. The liveness and
+readiness probes start only after ZooKeeper answers. By default ZooKeeper has 300
+seconds to start. If it needs more, for example to load a large database, raise
+`spec.probes.livenessProbe.initialDelaySeconds`: the startup probe allows
+`initialDelaySeconds + periodSeconds * failureThreshold` of the liveness probe
+when that is longer than 300 seconds. A higher delay also delays the first
+liveness check.
+
 ### Configure ZooKeeper logging
 
 Configure ZooKeeper server logging through `spec.logging`. Omitted settings preserve

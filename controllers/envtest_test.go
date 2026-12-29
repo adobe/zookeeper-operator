@@ -1201,3 +1201,41 @@ func TestEnvtestDeletionFinalizer(t *testing.T) {
 		t.Fatalf("resource must disappear after finalizer removal: %v", err)
 	}
 }
+
+// Clusters created by an earlier release have no startup probe. The update must add it.
+func TestEnvtestReconcileAddsStartupProbe(t *testing.T) {
+	for _, manager := range []string{"zookeeper-operator", createFieldManager, applyFieldManager} {
+		t.Run(manager, func(t *testing.T) {
+			ctx, cl, z := newEnvtestCluster(t)
+			z.WithDefaults()
+			// Stored by the earlier release, which patched its defaults into the cluster.
+			if err := cl.Update(ctx, z); err != nil {
+				t.Fatal(err)
+			}
+			sts := zk.MakeStatefulSet(z)
+			sts.Spec.Template.Spec.Containers[0].StartupProbe = nil
+			if err := controllerutil.SetControllerReference(z, sts, cl.Scheme()); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			if manager == applyFieldManager {
+				err = cl.Patch(ctx, sts, client.Apply, client.FieldOwner(manager)) //nolint:staticcheck // Same request as the operator's apply.
+			} else {
+				err = cl.Create(ctx, sts, client.FieldOwner(manager))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := convergenceReconciler(cl)
+			settleCluster(t, ctx, r, z)
+			if err := cl.Get(ctx, client.ObjectKeyFromObject(z), sts); err != nil {
+				t.Fatal(err)
+			}
+			probe := sts.Spec.Template.Spec.Containers[0].StartupProbe
+			if probe == nil || probe.Exec == nil || probe.PeriodSeconds != 5 || probe.FailureThreshold != 60 {
+				t.Fatalf("startup probe was not added: %+v", probe)
+			}
+			assertEnvtestSettled(t, ctx, r, cl, z, 3)
+		})
+	}
+}
