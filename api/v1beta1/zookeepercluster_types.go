@@ -26,7 +26,7 @@ const (
 
 	// DefaultZkContainerVersion is the default tag used for for the zookeeper
 	// container
-	DefaultZkContainerVersion = "3.9.7-0.2.15-adobe-20261228"
+	DefaultZkContainerVersion = "3.9.7-0.2.15-adobe-20261230"
 
 	// DefaultZkContainerPolicy is the default container pull policy used
 	DefaultZkContainerPolicy = "Always"
