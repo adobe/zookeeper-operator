@@ -49,14 +49,14 @@ The operator itself is built with the [Operator framework](https://github.com/op
 
 ## Requirements
 
-- Access to a Kubernetes **1.34 or newer** cluster.
+- Access to a Kubernetes **1.35 or newer** cluster.
 - Helm **3.8 or newer** for stable OCI chart installation (CI also checks Helm 4).
 
 Live CI targets the oldest Kubernetes minor that [upstream still supports](https://kubernetes.io/releases/),
 including releases in security-only maintenance. See `.github/workflows/e2e.yaml`
 for the exact kind node image. Use current security patches in production; the CI
 pins are reproducible test fixtures.
-Kubernetes versions below 1.34 are no longer supported, and the Helm chart
+Kubernetes versions below 1.35 are no longer supported, and the Helm chart
 rejects them. Keep an earlier operator/chart release for older clusters.
 
 ## Usage
@@ -71,7 +71,7 @@ We recommend using our [helm charts](charts) for all installation and upgrades. 
 
 To install the zookeeper operator using helm:
 
-> **Note:** You can view all available versions at [https://github.com/adobe/zookeeper-operator/pkgs/container/zookeeper-operator%2Fzookeeper-operator](https://github.com/adobe/zookeeper-operator/pkgs/container/zookeeper-operator%2Fzookeeper-operator)
+> **Note:** You can view all available versions at [https://github.com/adobe/zookeeper-operator/pkgs/container/zookeeper-operator](https://github.com/adobe/zookeeper-operator/pkgs/container/zookeeper-operator)
 
 
 ```bash
@@ -267,7 +267,7 @@ spec:
 ```
 
 The default image is
-`ghcr.io/adobe/zookeeper-operator/zookeeper:3.9.7-0.2.15-adobe-20261228`.
+`ghcr.io/adobe/zookeeper-operator/zookeeper:3.9.7-0.2.15-adobe-20261230`.
 It contains ZooKeeper 3.9.7 and Logback 1.3.15 with the built-in JSON encoder.
 Existing clusters keep their explicitly stored image tags. An older default,
 `3.8.4-0.2.15-adobe-20250923`, cannot apply logging changes; upgrade it before
@@ -349,7 +349,7 @@ The controller retains its fallback defaults, including persistent storage
 when the mode is omitted, `ReadWriteOnce` access and a `20Gi` storage request
 when none is specified.
 
-On Kubernetes 1.34, the schema uses an explicit update-aware CEL rule.
+On Kubernetes 1.34 and newer, the schema uses an explicit update-aware CEL rule.
 Existing invalid storage configurations can still receive unrelated
 metadata, status and spec updates while all three storage fields remain
 unchanged. Changing any of `storageType`, `persistence` or `ephemeral`
