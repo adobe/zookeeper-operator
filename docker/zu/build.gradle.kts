@@ -3,7 +3,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    kotlin("jvm") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
     id("com.gradleup.shadow") version "9.6.1"
 }
 
@@ -29,7 +29,7 @@ val zookeeperVersion = "3.9.7"
 dependencies {
     implementation(kotlin("stdlib"))
     implementation("org.apache.zookeeper:zookeeper:$zookeeperVersion")
-    runtimeOnly("ch.qos.logback:logback-classic:1.6.8")
+    runtimeOnly("ch.qos.logback:logback-classic:1.6.10")
 }
 
 tasks.withType<ShadowJar>() {
