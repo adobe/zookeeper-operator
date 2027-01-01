@@ -94,7 +94,7 @@ jobs:
       - name: Manifest contracts
         run: go test -tags=manifests ./test/manifests -count=1
       - name: Check values schema json
-        uses: losisin/helm-values-schema-json-action@v3
+        uses: losisin/helm-values-schema-json-action@v4
         with:
           values: values.yaml
           working-directory: charts/zookeeper-operator
